@@ -1,0 +1,8 @@
+Loaded 16 points.
+Converged after 1 iterations.
+
+Final centroids:
+C0 = (0.033333, 0.033333)
+C1 = (5.000000, 5.000000)
+C2 = (10.075000, 9.975000)
+basic N=16 threads=256 blocks=1 iters=2 total=3.778 ms per_iter=1.889 ms

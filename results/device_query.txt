@@ -1,0 +1,20 @@
+Nombre                  : NVIDIA GeForce RTX 3050 Laptop GPU
+Compute capability      : 8.6
+SMs                     : 16
+Reloj GPU               : 1740 MHz
+Warp size               : 32
+Max hilos por bloque    : 1024
+Max hilos por SM        : 1536
+Max bloques por SM      : 16
+Registros por bloque    : 65536
+Mem. compartida/bloque  : 48 KB
+Mem. compartida/SM      : 100 KB
+L2                      : 1536 KB
+Memoria global          : 4.00 GB
+Bus de memoria          : 128 bits
+Reloj memoria           : 6001 MHz
+Ancho de banda teórico  : 192.0 GB/s
+Cuda compilation tools, release 13.5, V13.5.37
+Build cuda_13.5.r13.5/compiler.39125733_0
+name, driver_version
+NVIDIA GeForce RTX 3050 Laptop GPU, 621.14

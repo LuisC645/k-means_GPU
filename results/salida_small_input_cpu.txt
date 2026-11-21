@@ -1,0 +1,9 @@
+Loaded 16 points.
+Iteration 0 - centroid movement = 0.008472
+Iteration 1 - centroid movement = 0.000000
+Converged after 1 iterations.
+
+Final centroids:
+C0 = (0.033333, 0.033333)
+C1 = (5.000000, 5.000000)
+C2 = (10.075000, 9.975000)

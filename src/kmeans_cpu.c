@@ -6,7 +6,8 @@
 
 #define MAX_POINTS 10000000 // maximum number of points allowed
 
-// Compute squared Euclidean distance (no sqrt for speed)
+// Compute squared Euclidean distance (no sqrt for speed) 
+// Calcular distancias (no raiz a < b)
 static inline float dist2(float px, float py, float cx, float cy)
 {
     float dx = px - cx;
@@ -24,7 +25,7 @@ int load_csv(const char *filename, float **out_points)
         return -1;
     }
 
-    float *points = malloc(MAX_POINTS * 2 * sizeof(float));
+    float *points = malloc(MAX_POINTS * 2 * sizeof(float)); // Dos coordenadas por punto
     if (!points)
     {
         printf("Error allocating memory\n");
@@ -35,17 +36,17 @@ int load_csv(const char *filename, float **out_points)
     int count = 0;
     float x, y;
 
-    while (fscanf(f, "%f,%f", &x, &y) == 2)
+    while (fscanf(f, "%f,%f", &x, &y) == 2) // x, y por referencia
     {
         if (count >= MAX_POINTS)
             break;
-        points[2 * count] = x;
+        points[2 * count] = x;    // Recorrer y guardar por el contador
         points[2 * count + 1] = y;
         count++;
     }
 
     fclose(f);
-    *out_points = points;
+    *out_points = points; // Points es variable local
     return count;
 }
 

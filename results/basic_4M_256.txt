@@ -1,0 +1,24 @@
+Loaded 4194304 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879817, -6.879580)
+C1 = (-2.510496, 9.013302)
+C2 = (4.639250, 1.974829)
+basic N=4194304 threads=256 blocks=16384 iters=6 total=55.017 ms per_iter=9.170 ms
+Loaded 4194304 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879809, -6.879566)
+C1 = (-2.510496, 9.013285)
+C2 = (4.639252, 1.974831)
+basic N=4194304 threads=256 blocks=16384 iters=6 total=55.231 ms per_iter=9.205 ms
+Loaded 4194304 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879803, -6.879564)
+C1 = (-2.510495, 9.013291)
+C2 = (4.639249, 1.974829)
+basic N=4194304 threads=256 blocks=16384 iters=6 total=55.133 ms per_iter=9.189 ms

@@ -1,0 +1,49 @@
+Loaded 1000000 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879440, -6.877560)
+C1 = (4.634243, 1.971318)
+C2 = (-2.508921, 9.010572)
+N=1000000 iters=6 total=20.912 ms per_iter=3.485 ms
+Loaded 1000000 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879440, -6.877560)
+C1 = (4.634243, 1.971318)
+C2 = (-2.508921, 9.010572)
+N=1000000 iters=6 total=20.772 ms per_iter=3.462 ms
+Loaded 1000000 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879440, -6.877560)
+C1 = (4.634243, 1.971318)
+C2 = (-2.508921, 9.010572)
+N=1000000 iters=6 total=20.084 ms per_iter=3.347 ms
+Loaded 4194304 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879794, -6.879560)
+C1 = (-2.510494, 9.013285)
+C2 = (4.639252, 1.974829)
+N=4194304 iters=6 total=98.407 ms per_iter=16.401 ms
+Loaded 4194304 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879794, -6.879560)
+C1 = (-2.510494, 9.013285)
+C2 = (4.639252, 1.974829)
+N=4194304 iters=6 total=95.471 ms per_iter=15.912 ms
+Loaded 4194304 points.
+Converged after 5 iterations.
+
+Final centroids:
+C0 = (-6.879794, -6.879560)
+C1 = (-2.510494, 9.013285)
+C2 = (4.639252, 1.974829)
+N=4194304 iters=6 total=87.678 ms per_iter=14.613 ms
+Model name:                              12th Gen Intel(R) Core(TM) i5-12500H
