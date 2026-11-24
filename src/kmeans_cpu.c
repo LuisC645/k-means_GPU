@@ -40,7 +40,7 @@ int load_csv(const char *filename, float **out_points)
     {
         if (count >= MAX_POINTS)
             break;
-        points[2 * count] = x;    // Recorrer y guardar por el contador
+        points[2 * count] = x; // Recorrer y guardar por el contador
         points[2 * count + 1] = y;
         count++;
     }
@@ -90,7 +90,7 @@ float update_centroids_cpu(
     const int *labels,
     int N, int K)
 {
-    float *sum = calloc(K * 2, sizeof(float));
+    float *sum = calloc(K * 2, sizeof(float)); // elem, tipo
     int *count = calloc(K, sizeof(int));
 
     // Accumulate positions of points per cluster
@@ -191,3 +191,11 @@ int main(int argc, char **argv)
     free(points);
     return 0;
 }
+
+// Compilar: nvcc -O3 -arch=native src/kmeans_cpu.cu -o kmeans_cpu
+// Uso: ./kmeans_cpu <datos.csv> (data/*.csv)
+
+// Final centroids:
+// C0 = (0.033333, 0.033333)
+// C1 = (5.000000, 5.000000)
+// C2 = (10.075000, 9.975000)
