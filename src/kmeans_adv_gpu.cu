@@ -5,10 +5,12 @@
 #include <cuda_runtime.h>
 
 #define MAX_POINTS 10000000
+
+// Mi grafica solamente acepta 16 bloques activos por SM -> 32 x 16 = 512 bloques activos en total (grid-stride)
 #define MAX_K 16 // máximo de clusters (tamaño de los arreglos en constante y compartida)
 
-// Centroides en memoria constante: solo lectura para los kernels, con caché,
-// ideal cuando todos los hilos de un warp leen el mismo valor (broadcast)
+
+// Centroides en memoria constante
 __constant__ float c_cx[MAX_K];
 __constant__ float c_cy[MAX_K];
 
@@ -45,7 +47,7 @@ int load_csv_soa(const char *filename, float **out_x, float **out_y)
     while (fscanf(f, "%f,%f", &px, &py) == 2)
     {
         if (count >= MAX_POINTS) break;
-        x[count] = px; // SoA: x e y en arreglos separados
+        x[count] = px;
         y[count] = py;
         count++;
     }
@@ -56,10 +58,9 @@ int load_csv_soa(const char *filename, float **out_x, float **out_y)
     return count;
 }
 
-// kernel 1: asignar + acumular en un solo kernel (fusionado)
-// - grid-stride: cada hilo procesa varios puntos
-// - sumas parciales por bloque en memoria compartida
-// - al final, 1 atomic global por bloque y por cluster
+// kernel 1: asignar + acumular
+// grid-stride: cada hilo procesa varios puntos
+// sumas parciales por bloque en memoria compartida
 __global__ void assign_accumulate_kernel(
                                         const float *__restrict__ x,
                                         const float *__restrict__ y,
@@ -70,26 +71,29 @@ __global__ void assign_accumulate_kernel(
                                         int N, int K
                                     )
 {
-    // Sumas parciales de ESTE bloque (cada bloque tiene su propia copia)
-    __shared__ float s_sx[MAX_K];
+    // Sumas parciales (Una por bloque compartida entre todos los hilos del bloque)
+    // Para 512 copias los 64 hilos usan la misma y suma al cluster correspondiente
+    // shared hace uso de streaming multiprocessor -> más rapida que global
+    __shared__ float s_sx[MAX_K]; 
     __shared__ float s_sy[MAX_K];
     __shared__ int s_cnt[MAX_K];
 
-    // (a) sumas del bloque en cero
+    // Setear en 0
     for (int c = threadIdx.x; c < K; c += blockDim.x)
     {
         s_sx[c] = 0.0f;
         s_sy[c] = 0.0f;
         s_cnt[c] = 0;
     }
-    __syncthreads(); // barrera 1: nadie suma antes de que estén en cero
 
-    // (b) grid-stride: i, i + stride, i + 2*stride, ...
-    int stride = blockDim.x * gridDim.x; // total de hilos en la grilla
+    __syncthreads(); // no se suima sin estar en 0
+
+    // Stride reduce num de bloques y permite que los hilos recorran el arreglo de puntos
+    int stride = blockDim.x * gridDim.x; // Saltar hilo a la otra pos para ejecutar libre
 
     for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < N; i += stride)
     {
-        float px = x[i]; // SoA: hilos consecutivos leen posiciones consecutivas
+        float px = x[i];
         float py = y[i];
 
         float best_dist = FLT_MAX;
@@ -107,12 +111,12 @@ __global__ void assign_accumulate_kernel(
 
         labels[i] = best_c;
 
-        // acumular en la memoria COMPARTIDA del bloque (no en global)
+        // acumular en la memoria compartida del bloque (no en global)
         atomicAdd(&s_sx[best_c], px);
         atomicAdd(&s_sy[best_c], py);
         atomicAdd(&s_cnt[best_c], 1);
     }
-    __syncthreads(); // barrera 2: todos los hilos del bloque terminaron de sumar
+    __syncthreads(); // todos los hilos del bloque terminaron de sumar
 
     // (c) 1 atomic global por bloque y por cluster
     for (int c = threadIdx.x; c < K; c += blockDim.x)
@@ -123,8 +127,7 @@ __global__ void assign_accumulate_kernel(
     }
 }
 
-// kernel 2: nuevos centroides + movimiento (misma lógica que update_centroids_cpu)
-// K es muy pequeño: lo hace un solo hilo, pero los datos no salen de la GPU
+// kernel 2: nuevos centroides + movimiento
 __global__ void update_kernel(
                             float *cx,
                             float *cy,
@@ -159,7 +162,7 @@ __global__ void update_kernel(
     *movement = mov;
 }
 
-// k-means gpu v2 (advanced)
+// k-means gpu adv
 int kmeans_gpu_adv(
                     float *h_x,
                     float *h_y,
@@ -173,7 +176,7 @@ int kmeans_gpu_adv(
                     float *ms_iter
                 )
 {
-    // Centroides iniciales del formato del profesor (AoS) a SoA
+    
     float h_cx[MAX_K], h_cy[MAX_K];
     for (int c = 0; c < K; c++)
     {
@@ -185,17 +188,17 @@ int kmeans_gpu_adv(
     float *d_x, *d_y, *d_cx, *d_cy, *d_sx, *d_sy, *d_mov;
     int *d_labels, *d_cnt;
 
-    cudaMalloc(&d_x,      N * sizeof(float));
-    cudaMalloc(&d_y,      N * sizeof(float));
+    cudaMalloc(&d_x, N * sizeof(float));
+    cudaMalloc(&d_y, N * sizeof(float));
     cudaMalloc(&d_labels, N * sizeof(int));
-    cudaMalloc(&d_cx,     K * sizeof(float));
-    cudaMalloc(&d_cy,     K * sizeof(float));
-    cudaMalloc(&d_sx,     K * sizeof(float));
-    cudaMalloc(&d_sy,     K * sizeof(float));
-    cudaMalloc(&d_cnt,    K * sizeof(int));
-    cudaMalloc(&d_mov,    sizeof(float));
+    cudaMalloc(&d_cx, K * sizeof(float));
+    cudaMalloc(&d_cy, K * sizeof(float));
+    cudaMalloc(&d_sx, K * sizeof(float));
+    cudaMalloc(&d_sy, K * sizeof(float));
+    cudaMalloc(&d_cnt, K * sizeof(int));
+    cudaMalloc(&d_mov, sizeof(float));
 
-    // Copiar puntos y centroides iniciales a GPU (una sola vez)
+    // Copiar puntos y centroides iniciales a GPU
     cudaMemcpy(d_x, h_x, N * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(d_y, h_y, N * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(d_cx, h_cx, K * sizeof(float), cudaMemcpyHostToDevice);
@@ -205,17 +208,18 @@ int kmeans_gpu_adv(
     cudaMemcpyToSymbol(c_cx, h_cx, K * sizeof(float));
     cudaMemcpyToSymbol(c_cy, h_cy, K * sizeof(float));
 
-    // Solo para el GIF: archivo binario con N, K, centroides iniciales y cada iteración
+    // Solo para el GIF: archivo de texto con N, K, centroides iniciales y cada iteración
     FILE *fd = NULL;
     int *h_labels = NULL;
     if (dump)
     {
-        fd = fopen("results/frames.bin", "wb");
+        fd = fopen("results/frames.txt", "w");
         h_labels = (int *)malloc(N * sizeof(int));
-        fwrite(&N, sizeof(int), 1, fd);
-        fwrite(&K, sizeof(int), 1, fd);
-        fwrite(h_cx, sizeof(float), K, fd); // cuadro 0: centroides iniciales
-        fwrite(h_cy, sizeof(float), K, fd);
+
+        fprintf(fd, "N %d K %d\n", N, K);
+        fprintf(fd, "ITER 0\n"); 
+        for (int c = 0; c < K; c++)
+            fprintf(fd, "C %f %f\n", h_cx[c], h_cy[c]);
     }
 
     // Eventos para medir el tiempo en la GPU
@@ -233,23 +237,16 @@ int kmeans_gpu_adv(
         cudaMemset(d_sy, 0, K * sizeof(float));
         cudaMemset(d_cnt, 0, K * sizeof(int));
 
-        // Asignar + acumular, y luego actualizar centroides (todo en la GPU)
+        // Asignar + acumular, y luego actualizar centroides
         assign_accumulate_kernel<<<blocks, threads>>>(d_x, d_y, d_labels, d_sx, d_sy, d_cnt, N, K);
         update_kernel<<<1, 1>>>(d_cx, d_cy, d_sx, d_sy, d_cnt, d_mov, K);
 
-        cudaError_t err = cudaGetLastError(); // ¿falló el lanzamiento de los kernels?
-        if (err != cudaSuccess)
-        {
-            printf("CUDA error: %s\n", cudaGetErrorString(err));
-            exit(1);
-        }
-
-        // Centroides nuevos a la memoria constante (GPU -> GPU, sin pasar por la CPU)
-        // un kernel no puede escribir en memoria constante: se hace desde la CPU
+        // Centroides nuevos a la memoria constante (gpu a gpu)
+        // un kernel no puede escribir en memoria constante
         cudaMemcpyToSymbol(c_cx, d_cx, K * sizeof(float), 0, cudaMemcpyDeviceToDevice);
         cudaMemcpyToSymbol(c_cy, d_cy, K * sizeof(float), 0, cudaMemcpyDeviceToDevice);
 
-        // Solo 1 float cruza el bus por iteración (cudaMemcpy espera a los kernels)
+        // cudaMemcpy espera a los kernels
         float movement;
         cudaMemcpy(&movement, d_mov, sizeof(float), cudaMemcpyDeviceToHost);
 
@@ -259,9 +256,10 @@ int kmeans_gpu_adv(
             cudaMemcpy(h_labels, d_labels, N * sizeof(int), cudaMemcpyDeviceToHost);
             cudaMemcpy(h_cx, d_cx, K * sizeof(float), cudaMemcpyDeviceToHost);
             cudaMemcpy(h_cy, d_cy, K * sizeof(float), cudaMemcpyDeviceToHost);
-            fwrite(h_labels, sizeof(int), N, fd);
-            fwrite(h_cx, sizeof(float), K, fd);
-            fwrite(h_cy, sizeof(float), K, fd);
+            
+            fprintf(fd, "ITER %d\n", it + 1);
+            for (int c = 0; c < K; c++)
+                fprintf(fd, "C %f %f\n", h_cx[c], h_cy[c]);
         }
 
         if (movement < epsilon)
@@ -273,10 +271,9 @@ int kmeans_gpu_adv(
     }
 
     cudaEventRecord(stop);
-    cudaEventSynchronize(stop); // esperar a que la GPU llegue a "stop"
+    cudaEventSynchronize(stop);
     cudaEventElapsedTime(ms_iter, start, stop);
 
-    // Centroides finales a la CPU, en el formato del profesor (AoS)
     cudaMemcpy(h_cx, d_cx, K * sizeof(float), cudaMemcpyDeviceToHost);
     cudaMemcpy(h_cy, d_cy, K * sizeof(float), cudaMemcpyDeviceToHost);
     for (int c = 0; c < K; c++)
@@ -302,7 +299,7 @@ int main(int argc, char **argv)
 {
     if (argc < 2)
     {
-        printf("Usage: %s data.csv [threads] [blocks] [dump|-] [K] [seed]\n", argv[0]);
+        printf("Usage: %s data.csv [threads] [blocks] [dump|-]\n", argv[0]);
         return 1;
     }
 
@@ -318,36 +315,16 @@ int main(int argc, char **argv)
     }
 
     int K = 3;
-    float centroids[2 * MAX_K] = {0, 0, 5, 5, 10, 10};
+    float centroids[6] = {0, 0, 5, 5, 10, 10}; 
+    //float centroids[10] = {0, 0, 5, 5, 10, 10, 15, 15, 20, 20};
+    
 
     int max_iters = 10;
     float ep = 1e-4f;
 
-    // Opcional (elección de K): si se pasa K, inicialización Forgy (K puntos al azar)
-    if (argc >= 6)
-    {
-        K = atoi(argv[5]);
-        int seed = (argc >= 7) ? atoi(argv[6]) : 1;
-
-        if (K < 1 || K > MAX_K)
-        {
-            printf("K debe estar entre 1 y %d\n", MAX_K);
-            return 1;
-        }
-
-        srand(seed); // semilla fija -> reproducible
-        for (int c = 0; c < K; c++)
-        {
-            int idx = rand() % N;
-            centroids[2 * c] = x[idx];
-            centroids[2 * c + 1] = y[idx];
-        }
-        max_iters = 100; // K distinto puede necesitar más iteraciones
-    }
-
     printf("Loaded %d points.\n", N);
 
-    // Crear el contexto CUDA ANTES de medir (la primera llamada CUDA es lenta)
+    // Crear el contexto cuda antes de medir (la primera llamada CUDA es lenta)
     cudaFree(0);
 
     // Bloques por defecto: 32 x SMs (grid-stride)
@@ -367,27 +344,17 @@ int main(int argc, char **argv)
         printf("C%d = (%f, %f)\n", c, centroids[2 * c], centroids[2 * c + 1]);
     }
 
-    printf("adv N=%d K=%d threads=%d blocks=%d iters=%d total=%.3f ms per_iter=%.3f ms\n",
-           N, K, threads, blocks, iters, ms, ms / iters);
+    printf("adv N=%d threads=%d blocks=%d iters=%d total=%.3f ms per_iter=%.3f ms\n",
+           N, threads, blocks, iters, ms, ms / iters);
 
     free(x);
     free(y);
     return 0;
 }
 
-// - SoA: x e y separados -> lecturas coalescidas
-// - assign + accumulate en un solo kernel -> cada punto se lee una vez por iteración
-// - grid-stride con 32 x SMs bloques -> bloques independientes de N
-// - centroides en __constant__ -> broadcast al warp
-// - sumas parciales por bloque en __shared__ -> 1 atomic global por bloque y cluster
-// - update_kernel en la GPU -> solo 1 float cruza el bus por iteración
-
 // Compilar: nvcc -O3 -arch=native src/kmeans_adv_gpu.cu -o kmeans_adv
-// Uso: ./kmeans_adv <datos.csv> [hilos - 256 def] [bloques - 0 = 32 x SMs] [dump|-] [K] [semilla]
+// Uso: ./kmeans_adv <datos.csv> [hilos - 256 def] [bloques - 0 = 32 x SMs] [dump|-]
 // ./kmeans_adv data/small_input.csv
-// ./kmeans_adv data/blobs_4M.csv 64                 -> medición (mejor configuración)
-// ./kmeans_adv data/blobs_20k.csv 64 0 dump         -> genera results/frames.bin para el GIF
-// ./kmeans_adv data/blobs_20k.csv 64 0 - 5 1        -> K = 5, semilla 1 (opcional de K)
 
 // Final centroids (small_input):
 // C0 = (0.033333, 0.033333)
